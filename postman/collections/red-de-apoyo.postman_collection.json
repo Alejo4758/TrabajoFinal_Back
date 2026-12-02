@@ -593,7 +593,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Paula\",\n  \"lastName\": \"Prueba\",\n  \"password\": \"clave1234\",\n  \"role\": \"health\",\n  \"relationship\": \"Psicóloga\"\n}",
+              "raw": "{\n  \"name\": \"Paula\",\n  \"lastName\": \"Prueba\",\n  \"password\": \"Clave1234!\",\n  \"role\": \"health\",\n  \"relationship\": \"Psicóloga\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

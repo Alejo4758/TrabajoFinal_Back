@@ -5,6 +5,7 @@ import prisma from "../../lib/prisma.js";
 import cloudinary from "../config/cloudinary.js";
 import { enviarEmailVerificacion } from "../services/email.service.js";
 import { profileATCompletenessInclude, getMissingProfileATFields } from "../services/profileAT.service.js";
+import { validatePassword } from "../utils/password.js";
 
 // REGISTRO DE CLIENTES NORMALES
 export const register = async (req, res) => {
@@ -22,6 +23,11 @@ export const register = async (req, res) => {
     // Las cuentas de la red de apoyo se crean solo aceptando una invitación (POST /api/invitations/:token/accept)
     if (role === "SUPPORT" || role === "RED_APOYO") {
       return res.status(400).json({ error: "Las cuentas de la red de apoyo se crean desde la invitación del acompañante." });
+    }
+
+    const passwordCheck = validatePassword(password);
+    if (passwordCheck.error) {
+      return res.status(400).json({ error: passwordCheck.error, failedRules: passwordCheck.failedRules });
     }
 
     const emailToSave = email.trim().toLowerCase();
@@ -83,6 +89,12 @@ export const registerAT = async (req, res) => {
 
     if (!credencialFile) {
       return res.status(400).json({ error: "El documento de credenciales es obligatorio." });
+    }
+
+    // Antes de consultar la base y de subir la credencial a Cloudinary
+    const passwordCheck = validatePassword(password);
+    if (passwordCheck.error) {
+      return res.status(400).json({ error: passwordCheck.error, failedRules: passwordCheck.failedRules });
     }
 
     const emailToSave = email.trim().toLowerCase();

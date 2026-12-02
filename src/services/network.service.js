@@ -8,6 +8,7 @@
 import crypto from "crypto";
 import prisma from "../../lib/prisma.js";
 import { createNotification } from "./notification.service.js";
+import { validatePassword } from "../utils/password.js";
 
 export const INVITATION_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -15,9 +16,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const NAME_MAX = 80;
 const RELATIONSHIP_MAX = 80;
 const EMAIL_MAX = 254;
-const PASSWORD_MIN = 8;
-// bcrypt solo usa los primeros 72 bytes: más largo no suma seguridad
-const PASSWORD_MAX = 72;
 
 // Mismo patrón que EMAIL_REGEX del front
 const EMAIL_REGEX =
@@ -182,12 +180,10 @@ export const validateAccept = (body) => {
   const role = parseRole(body.role, "Elegí tu rol en el acompañamiento");
   if (role.error) return role;
 
+  // Mismas reglas de seguridad que el registro (src/utils/password.js)
+  const passwordCheck = validatePassword(body.password);
+  if (passwordCheck.error) return { error: passwordCheck.error };
   const { password } = body;
-  if (typeof password !== "string" || password.length < PASSWORD_MIN) {
-    return { error: `La contraseña debe tener al menos ${PASSWORD_MIN} caracteres` };
-  }
-  if (/\s/.test(password)) return { error: "La contraseña no puede tener espacios" };
-  if (password.length > PASSWORD_MAX) return { error: `La contraseña puede tener hasta ${PASSWORD_MAX} caracteres` };
 
   const relationship = optionalText(body.relationship, RELATIONSHIP_MAX, "El vínculo");
   if (relationship.error) return relationship;
