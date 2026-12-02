@@ -50,3 +50,34 @@ export const enviarEmailInvitacion = async (destinatario, { link, atName, patien
     `,
   });
 };
+
+// "Olvidé mi contraseña". link = `${FRONTEND_URL}/restablecer-contrasena/${token}`
+export const enviarEmailRestablecerContrasena = async (destinatario, { link, name, minutes }) => {
+  await transporter.sendMail({
+    from: '"Tu App" <no-reply@tuapp.com>',
+    to: destinatario,
+    subject: "Restablecé tu contraseña",
+    html: `
+      <h2>Hola${name ? ` ${escapeHtml(name)}` : ""}</h2>
+      <p>Recibimos un pedido para restablecer la contraseña de tu cuenta.</p>
+      <p>Para elegir una nueva, hacé clic en el siguiente enlace:</p>
+      <a href="${escapeHtml(link)}" target="_blank">Restablecer mi contraseña</a>
+      <p>El enlace vence en ${minutes} minutos y sirve una sola vez.</p>
+      <p>Si no pediste este cambio, ignorá este correo: tu contraseña sigue siendo la misma.</p>
+    `,
+  });
+};
+
+// Aviso de seguridad después de cambiar o restablecer la contraseña: si no fue la persona, se entera
+export const enviarEmailContrasenaCambiada = async (destinatario, { name }) => {
+  await transporter.sendMail({
+    from: '"Tu App" <no-reply@tuapp.com>',
+    to: destinatario,
+    subject: "Tu contraseña fue cambiada",
+    html: `
+      <h2>Hola${name ? ` ${escapeHtml(name)}` : ""}</h2>
+      <p>La contraseña de tu cuenta se cambió correctamente.</p>
+      <p>Si no fuiste vos, restablecé tu contraseña desde "¿Olvidaste tu contraseña?" en la pantalla de inicio de sesión y avisanos.</p>
+    `,
+  });
+};

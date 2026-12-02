@@ -13,22 +13,25 @@ datasource db {
 
 // Main user table for registration and login
 model User {
-  id                Int       @id @default(autoincrement())
-  email             String    @unique
-  password          String
-  name              String    @map("nombre")
-  lastName          String    @map("apellidos")
+  id                  Int       @id @default(autoincrement())
+  email               String    @unique
+  password            String
+  name                String    @map("nombre")
+  lastName            String    @map("apellidos")
   // Opcionales solo para los integrantes de la red de apoyo (se registran desde la invitación, que no los pide).
   // El registro de clientes y A.T. los sigue exigiendo. nro_doc es único, pero Postgres admite varios NULL
-  documentType      String?   @map("tipo_doc")
-  documentNumber    String?   @unique @map("nro_doc")
-  role              Role      @default(CLIENT) @map("rol")
-  emailVerified     Boolean   @default(false) @map("emailVerificado")
-  verificationToken String?   @unique
-  tokenExpiresAt    DateTime? @map("tokenExpira")
+  documentType        String?   @map("tipo_doc")
+  documentNumber      String?   @unique @map("nro_doc")
+  role                Role      @default(CLIENT) @map("rol")
+  emailVerified       Boolean   @default(false) @map("emailVerificado")
+  verificationToken   String?   @unique
+  tokenExpiresAt      DateTime? @map("tokenExpira")
+  // "Olvidé mi contraseña": del token del enlace solo se guarda el hash (sha256), igual que en las invitaciones
+  resetTokenHash      String?   @unique
+  resetTokenExpiresAt DateTime? @map("resetTokenExpira")
   // URL HTTPS (Cloudinary) de la foto de perfil; null si el usuario no subió ninguna
-  profilePicture    String?   @map("foto_perfil")
-  createdAt         DateTime  @default(now())
+  profilePicture      String?   @map("foto_perfil")
+  createdAt           DateTime  @default(now())
 
   // Relaciones de rol
   profileAT ProfileAT?
