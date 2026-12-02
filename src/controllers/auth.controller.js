@@ -65,7 +65,7 @@ export const register = async (req, res) => {
 
     await enviarEmailVerificacion(newUser.email, verificationToken);
 
-    const { password: _, verificationToken: __, ...userWithoutSensitiveData } = newUser;
+    const { password: _, verificationToken: __, resetTokenHash: ___, resetTokenExpiresAt: ____, ...userWithoutSensitiveData } = newUser;
 
     return res.status(201).json({
       message: "Usuario registrado con éxito. Por favor revisa tu correo para confirmar tu cuenta.",
@@ -159,7 +159,7 @@ export const registerAT = async (req, res) => {
 
     await enviarEmailVerificacion(newUser.email, verificationToken);
 
-    const { password: _, verificationToken: __, ...userWithoutSensitiveData } = newUser;
+    const { password: _, verificationToken: __, resetTokenHash: ___, resetTokenExpiresAt: ____, ...userWithoutSensitiveData } = newUser;
 
     return res.status(201).json({
       message: "A.T. registrado con éxito. Por favor revisa tu correo para confirmar tu cuenta.",
@@ -268,7 +268,7 @@ export const login = async (req, res) => {
       { expiresIn: "2h" }
     );
 
-    const { password: _, verificationToken: __, profileAT, ...userWithoutPassword } = user;
+    const { password: _, verificationToken: __, resetTokenHash: ___, resetTokenExpiresAt: ____, profileAT, ...userWithoutPassword } = user;
     // _count solo sirve para calcular qué falta del perfil: no se manda
     const { _count, ...profileATData } = profileAT ?? {};
 
