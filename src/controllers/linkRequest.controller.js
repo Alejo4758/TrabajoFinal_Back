@@ -1,5 +1,5 @@
 import prisma from "../../lib/prisma.js";
-import { createNotification } from "../services/notification.service.js";
+import { createNotification, chatLink } from "../services/notification.service.js";
 import { getOrCreateDirectConversation } from "../services/conversation.service.js";
 import { patientPublicSelect, findOwnPatient, requesterLabel } from "../services/patient.service.js";
 
@@ -326,6 +326,8 @@ export const respondLinkRequest = async (req, res) => {
     }
 
     let updatedLinkRequest;
+    // Chat directo con el cliente: la notificación de "aceptada" abre esa conversación
+    let conversationId = null;
     try {
       updatedLinkRequest = await prisma.$transaction(async (tx) => {
         // Cambio de estado atómico: si otra pestaña ya respondió, count da 0
@@ -348,7 +350,8 @@ export const respondLinkRequest = async (req, res) => {
           });
 
           // El cliente podrá hablar con el AT por el chat ya aceptada la solicitud
-          await getOrCreateDirectConversation(tx, existing.clientId, atUserId);
+          const conversation = await getOrCreateDirectConversation(tx, existing.clientId, atUserId);
+          conversationId = conversation?.id ?? null;
         }
 
         return tx.linkRequest.findUnique({ where: { id }, select: linkRequestSelect });
@@ -372,7 +375,7 @@ export const respondLinkRequest = async (req, res) => {
       content: accepted
         ? "Tu solicitud fue aceptada. Ya podés hablar con el profesional por el chat."
         : "Tu solicitud no fue aceptada por el profesional.",
-      link: accepted ? "/chat" : null,
+      link: accepted ? (conversationId ? chatLink(conversationId) : "/chat") : null,
     });
 
     return res.status(200).json({ data: updatedLinkRequest });

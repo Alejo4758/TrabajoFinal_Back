@@ -22,7 +22,7 @@ import { createServer } from "http";
 import { Server } from "socket.io";
 
 import notificationRoutes from "./routes/notification.routes.js";
-import { createNotification } from "./services/notification.service.js";
+import { upsertGroupedNotification, chatLink } from "./services/notification.service.js";
 
 const app = express();
 
@@ -148,23 +148,57 @@ io.on("connection", (socket) => {
       return;
     }
 
-    // El mensaje ya se envió: si falla la notificación no se le informa error al remitente
+    // El mensaje ya se envió: si falla la notificación no se le informa error al remitente.
+    // Una sola notificación por conversación: mientras no la lea, se actualiza con la cantidad de mensajes sin leer
     try {
-      const participants = await prisma.conversationUser.findMany({
-        where: {
-          conversationId: convIdNum,
-          userId: { not: senderIdNum },
-          leftAt: null,
-        },
-      });
+      const [conversation, participants] = await Promise.all([
+        prisma.conversation.findUnique({
+          where: { id: convIdNum },
+          select: { isGroup: true, title: true },
+        }),
+        prisma.conversationUser.findMany({
+          where: {
+            conversationId: convIdNum,
+            userId: { not: senderIdNum },
+            leftAt: null,
+          },
+          select: { userId: true, lastReadAt: true },
+        }),
+      ]);
+
+      const senderName = `${newMessage.sender.name} ${newMessage.sender.lastName}`;
+      const preview = content.length > 50 ? `${content.substring(0, 50)}...` : content;
 
       for (const p of participants) {
-        await createNotification(io, {
+        // Mensajes de otros que este participante todavía no leyó. Si es 0, ya lo vio (tiene el chat abierto): no se le avisa
+        const unreadCount = await prisma.message.count({
+          where: {
+            conversationId: convIdNum,
+            deletedAt: null,
+            senderId: { not: p.userId },
+            createdAt: { gt: p.lastReadAt },
+          },
+        });
+        if (unreadCount === 0) continue;
+
+        let title;
+        if (conversation?.isGroup) {
+          const groupName = conversation.title || "el grupo";
+          title = unreadCount > 1
+            ? `${unreadCount} mensajes nuevos en ${groupName}`
+            : `Nuevo mensaje de ${senderName} en ${groupName}`;
+        } else {
+          title = unreadCount > 1
+            ? `${unreadCount} mensajes nuevos de ${senderName}`
+            : `Nuevo mensaje de ${senderName}`;
+        }
+
+        await upsertGroupedNotification(io, {
           userId: p.userId,
           type: "CHAT_MESSAGE",
-          title: `Nuevo mensaje de ${newMessage.sender.name} ${newMessage.sender.lastName}`,
-          content: content.length > 50 ? `${content.substring(0, 50)}...` : content,
-          link: `/chat`,
+          title,
+          content: conversation?.isGroup ? `${newMessage.sender.name}: ${preview}` : preview,
+          link: chatLink(convIdNum),
         });
       }
     } catch (error) {

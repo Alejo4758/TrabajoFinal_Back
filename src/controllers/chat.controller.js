@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { getOrCreateDirectConversation } from "../services/conversation.service.js";
+import { markNotificationsAsReadByLink, chatLink } from "../services/notification.service.js";
 const prisma = new PrismaClient();
 
 // 1. Obtener todas las conversaciones de un usuario (Bandeja de entrada)
@@ -86,6 +87,13 @@ export const markConversationAsRead = async (req, res) => {
     if (count === 0) {
       return res.status(404).json({ error: "El usuario no participa de esta conversación" });
     }
+
+    // Lo que ya leyó en el chat deja de figurar como no leído en la campana
+    await markNotificationsAsReadByLink(req.app.get("io"), {
+      userId,
+      type: "CHAT_MESSAGE",
+      link: chatLink(conversationId),
+    });
 
     res.status(204).end();
   } catch (error) {
