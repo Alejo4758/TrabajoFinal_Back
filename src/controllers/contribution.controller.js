@@ -1,6 +1,6 @@
 import prisma from "../../lib/prisma.js";
 import { createNotification } from "../services/notification.service.js";
-import { sendError, parseId, resolveNetworkViewer, roleToApi, fullName } from "../services/network.service.js";
+import { sendError, parseId, resolveNetworkViewer, roleToApi, fullName, notifyNetworkMembers } from "../services/network.service.js";
 import {
   contributionSelect,
   toContributionView,
@@ -20,6 +20,9 @@ import {
 
 const FORBIDDEN_MESSAGE = "No tenés acceso a este acompañamiento.";
 const NOT_FOUND_MESSAGE = "Ese aporte ya no existe.";
+
+// Destino del aporte (enum de la base) -> sección de la red que hace falta para verlo (ver TARGETS en contribution.service)
+const TARGET_SECTIONS = { PLAN: "PLAN", SESSION: "SESSIONS", GOAL: "PROGRESS" };
 
 // Valida el :patientId y resuelve quién pide. Devuelve { patientId, viewer } o responde el error y devuelve null
 const loadViewer = async (req, res) => {
@@ -120,8 +123,19 @@ export const createContribution = async (req, res) => {
       select: contributionSelect,
     });
 
-    // Aviso al A.T. cuando escribe alguien de la red. Si falla, el aporte ya está guardado
+    // Avisos: al A.T. cuando escribe alguien de la red, y al resto de la red que ve esa sección (menos al autor).
+    // Si fallan, el aporte ya está guardado
     if (!viewer.isAT) await notifyAT(req, viewer.treatmentId, patientId, contribution);
+    await notifyNetworkMembers(req.app.get("io"), {
+      treatmentId: viewer.treatmentId,
+      section: TARGET_SECTIONS[contribution.targetType],
+      excludeUserId: req.user.userId,
+      build: ({ patient }) => ({
+        type: "NETWORK_CONTRIBUTION",
+        title: `${fullName(contribution.author)} comentó en la red de apoyo de ${patient.name}`,
+        content: `Comentó en "${contribution.targetLabel.slice(0, 60)}".`,
+      }),
+    });
 
     return res.status(201).json({ data: toContributionView(contribution, patientId) });
   } catch (error) {
@@ -142,7 +156,7 @@ const notifyAT = async (req, treatmentId, patientId, contribution) => {
       type: "NETWORK_CONTRIBUTION",
       title: `Nuevo aporte de ${fullName(contribution.author)} en la red de apoyo`,
       content: `Comentó en "${contribution.targetLabel.slice(0, 60)}" del acompañamiento de ${treatment.patient.name}.`,
-      link: `/patient/${patientId}?tab=supportNetwork`,
+      link: `/patient/${patientId}?tab=contributions`,
     });
   } catch (error) {
     console.error("Error al notificar el aporte:", error.code || "", error.message);
