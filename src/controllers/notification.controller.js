@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { markNotificationsAsReadByLink } from "../services/notification.service.js";
 const prisma = new PrismaClient();
 
 // 1. Obtener las últimas 20 notificaciones de un usuario y el contador de no leídas
@@ -40,6 +41,24 @@ export const markAsRead = async (req, res) => {
     console.error("Error en markAsRead:", error);
     res.status(500).json({ error: "Error al marcar como leída" });
   }
+};
+
+// Marcar como leídas las notificaciones de un usuario que llevan a una página (el usuario entró a esa página)
+// PATCH /api/notifications/user/:userId/read-by-link  body: { link }
+// Responde { ids, unreadCount }: las que se marcaron y cuántas le quedan sin leer
+export const markAsReadByLink = async (req, res) => {
+  const userId = Number(req.params.userId);
+  const link = req.body?.link;
+
+  if (!Number.isInteger(userId) || typeof link !== "string" || !link.startsWith("/") || link.length > 500) {
+    return res.status(400).json({ error: "Usuario o link inválido" });
+  }
+
+  const result = await markNotificationsAsReadByLink(req.app.get("io"), { userId, link });
+  if (!result) {
+    return res.status(500).json({ error: "Error al actualizar notificaciones" });
+  }
+  res.json(result);
 };
 
 // 3. Marcar todas las notificaciones de un usuario como leídas
