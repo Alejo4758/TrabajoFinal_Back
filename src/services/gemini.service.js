@@ -11,10 +11,11 @@
 
 import { GoogleGenAI } from "@google/genai";
 
-// Orden elegido probando en noviembre de 2026: 3.5-flash respondía siempre; 3.8-flash (el que recomienda Google) estaba
-// saturado casi siempre. 3.1-flash-lite es el último respaldo: más simple, pero respondía rápido cuando los otros no.
-// Se puede cambiar sin tocar código con GEMINI_MODELS
-const DEFAULT_MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"];
+// Orden elegido midiendo en diciembre de 2026 con un informe de prueba (24 encuentros, ~7.000 tokens de entrada):
+// los "lite" redactaban el informe completo en ~3 segundos, mientras que 3.5-flash y 3.8-flash respondían 503
+// (saturados), a veces recién después de 50 a 170 segundos de espera. Por eso van primero los lite y los flash
+// quedan de respaldo. Se puede cambiar sin tocar código con GEMINI_MODELS
+const DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"];
 
 // Tiempo máximo por intento y para todo el pedido (reintentos y otros modelos incluidos).
 // OJO: el SDK le manda este timeout a Google (header X-Server-Timeout) y Google CORTA la generación cuando se cumple,
