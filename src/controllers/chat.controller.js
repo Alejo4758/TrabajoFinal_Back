@@ -66,6 +66,34 @@ export const getConversationMessages = async (req, res) => {
   }
 };
 
+// Marcar una conversación como leída por un usuario
+// PATCH /api/conversations/:convId/read  body: { userId }
+// Mueve lastReadAt al momento actual: los mensajes sin leer se cuentan desde esa fecha
+export const markConversationAsRead = async (req, res) => {
+  const conversationId = Number(req.params.convId);
+  const userId = Number(req.body?.userId);
+
+  if (!Number.isInteger(conversationId) || !Number.isInteger(userId)) {
+    return res.status(400).json({ error: "Conversación o usuario inválido" });
+  }
+
+  try {
+    const { count } = await prisma.conversationUser.updateMany({
+      where: { conversationId, userId, leftAt: null },
+      data: { lastReadAt: new Date() },
+    });
+
+    if (count === 0) {
+      return res.status(404).json({ error: "El usuario no participa de esta conversación" });
+    }
+
+    res.status(204).end();
+  } catch (error) {
+    console.error("Error en markConversationAsRead:", error);
+    res.status(500).json({ error: "Error al marcar la conversación como leída" });
+  }
+};
+
 // 3. Crear o abrir un chat 1 a 1 entre dos usuarios
 // POST /api/conversations/direct
 export const getOrCreateDirectChat = async (req, res) => {
