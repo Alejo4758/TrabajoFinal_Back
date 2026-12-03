@@ -631,6 +631,9 @@ enum NotificationType {
   NETWORK_CONTRIBUTION    @map("RED_APORTE")
   // El A.T. finalizó un informe: les llega a los integrantes con acceso a Informes
   NETWORK_REPORT_SHARED   @map("RED_INFORME_COMPARTIDO")
+  // El A.T. guardó cambios en el plan vigente o registró un encuentro: les llega a los integrantes con esa sección
+  NETWORK_PLAN_UPDATED    @map("RED_PLAN_ACTUALIZADO")
+  NETWORK_ENCOUNTER_ADDED @map("RED_ENCUENTRO_REGISTRADO")
 
   @@map("TipoNotificacion")
 }

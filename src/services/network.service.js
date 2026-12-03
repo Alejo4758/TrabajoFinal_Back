@@ -7,7 +7,7 @@
 
 import crypto from "crypto";
 import prisma from "../../lib/prisma.js";
-import { createNotification } from "./notification.service.js";
+import { createNotification, upsertGroupedNotification } from "./notification.service.js";
 import { validatePassword } from "../utils/password.js";
 
 export const INVITATION_DAYS = 7;
@@ -237,13 +237,21 @@ export const resolveNetworkViewer = async (user, patientId) => {
 
 // ---------- Avisos a la red ----------
 
-// El A.T. finalizó un informe: se comparte con los integrantes activos que tienen acceso a Informes y se les avisa.
-// Si falla, el informe ya está guardado: solo se loguea
-export const notifyReportShared = async (io, { treatmentId, report }) => {
+// Sección de la red (enum de la base) -> pestaña del tablero del integrante (BOARD_TABS en src/utils/boardModel.js del front)
+const SECTION_TABS = { PLAN: "plan", SESSIONS: "encuentros", PROGRESS: "evolucion", REPORTS: "informes" };
+
+export const networkBoardLink = (patientId, section) => `/red/${patientId}?seccion=${SECTION_TABS[section]}`;
+
+// Avisa a los integrantes ACTIVOS de la red que tienen habilitada esa sección (section: PLAN, SESSIONS, PROGRESS o REPORTS).
+//   excludeUserId: quien hizo el cambio, para no avisarse a sí mismo
+//   grouped: si el integrante ya tiene un aviso sin leer igual (mismo tipo y sección), se actualiza en vez de sumar otro
+//   build({ patient, atName }) devuelve { type, title, content }
+// Si falla, el cambio ya está guardado: solo se loguea
+export const notifyNetworkMembers = async (io, { treatmentId, section, excludeUserId = null, grouped = false, build }) => {
   try {
     const [members, treatment] = await Promise.all([
       prisma.networkMember.findMany({
-        where: { treatmentId, status: "ACTIVE", access: { has: "REPORTS" }, userId: { not: null } },
+        where: { treatmentId, status: "ACTIVE", access: { has: section }, userId: { not: null } },
         select: { userId: true },
       }),
       prisma.treatment.findUnique({
@@ -252,17 +260,30 @@ export const notifyReportShared = async (io, { treatmentId, report }) => {
       }),
     ]);
 
+    const recipients = members.filter(({ userId }) => userId !== excludeUserId);
+    if (recipients.length === 0) return;
+
     const atName = fullName(treatment.profileAT.user) || "El acompañante";
-    for (const { userId } of members) {
-      await createNotification(io, {
-        userId,
-        type: "NETWORK_REPORT_SHARED",
-        title: `Nuevo informe de ${treatment.patient.name}`,
-        content: `${atName} compartió «${report.title.slice(0, 80)}» en el tablero.`,
-        link: `/red/${treatment.patient.id}?seccion=informes`,
-      });
+    const { type, title, content } = build({ patient: treatment.patient, atName });
+    const link = networkBoardLink(treatment.patient.id, section);
+    const notify = grouped ? upsertGroupedNotification : createNotification;
+
+    for (const { userId } of recipients) {
+      await notify(io, { userId, type, title, content, link });
     }
   } catch (error) {
-    console.error("Error al avisar a la red del informe:", error.code || "", error.message);
+    console.error(`Error al avisar a la red (${section}):`, error.code || "", error.message);
   }
 };
+
+// El A.T. finalizó un informe: se comparte con los integrantes activos que tienen acceso a Informes y se les avisa
+export const notifyReportShared = (io, { treatmentId, report }) =>
+  notifyNetworkMembers(io, {
+    treatmentId,
+    section: "REPORTS",
+    build: ({ patient, atName }) => ({
+      type: "NETWORK_REPORT_SHARED",
+      title: `Nuevo informe de ${patient.name}`,
+      content: `${atName} compartió «${report.title.slice(0, 80)}» en el tablero.`,
+    }),
+  });

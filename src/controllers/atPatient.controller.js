@@ -1,6 +1,7 @@
 import prisma from "../../lib/prisma.js";
 import { toDateOnly, fullName } from "../services/patient.service.js";
 import { validatePlan, toPlanResponse } from "../services/plan.service.js";
+import { notifyNetworkMembers } from "../services/network.service.js";
 import {
   encounterSelect,
   encounterEndDate,
@@ -164,6 +165,21 @@ export const savePatientPlan = async (req, res) => {
       select: { id: true, content: true, updatedAt: true },
     });
 
+    // Aviso a la red solo con el plan vigente: un borrador es trabajo en curso del A.T.
+    // Agrupado: varios guardados seguidos dejan un único aviso sin leer
+    if (content.status === "active") {
+      await notifyNetworkMembers(req.app.get("io"), {
+        treatmentId: treatment.id,
+        section: "PLAN",
+        grouped: true,
+        build: ({ patient, atName }) => ({
+          type: "NETWORK_PLAN_UPDATED",
+          title: `Se actualizó el plan de trabajo de ${patient.name}`,
+          content: `${atName} hizo cambios en el plan de trabajo.`,
+        }),
+      });
+    }
+
     return res.status(200).json({ data: toPlanResponse(workPlan) });
   } catch (error) {
     // Solo se loguea el código y el mensaje: nunca el contenido del plan
@@ -310,6 +326,17 @@ export const createPatientEncounter = async (req, res) => {
       }
       throw error;
     }
+
+    // Aviso a la red que ve los encuentros. Sin observaciones ni objetivos: solo que hay un encuentro nuevo
+    await notifyNetworkMembers(req.app.get("io"), {
+      treatmentId: treatment.id,
+      section: "SESSIONS",
+      build: ({ patient, atName }) => ({
+        type: "NETWORK_ENCOUNTER_ADDED",
+        title: `Nuevo encuentro registrado con ${patient.name}`,
+        content: `${atName} registró el encuentro del ${formatLocalDateTime(startDate)}.`,
+      }),
+    });
 
     return res.status(201).json({ data: toEncounterResponse(encounter) });
   } catch (error) {
