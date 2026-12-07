@@ -171,12 +171,24 @@ export const registerAT = async (req, res) => {
   }
 };
 
+// El enlace del correo de verificación lo abre el navegador: en vez de mostrarle un JSON, se lo lleva al login del
+// front con ?verificacion=ok | invalido | error para que vea el aviso. Quien pida JSON (Postman, tests con
+// "Accept: application/json") sigue recibiendo la respuesta de siempre.
+// FRONTEND_URL puede tener varias URLs separadas por coma (CORS): se usa la primera.
+const frontendLoginUrl = (estado) =>
+  `${(process.env.FRONTEND_URL || "http://localhost:5173").split(",")[0].trim().replace(/\/+$/, "")}/login?verificacion=${estado}`;
+
+const verifyEmailResponse = (req, res, estado, status, body) => {
+  if (req.accepts(["html", "json"]) === "json") return res.status(status).json(body);
+  return res.redirect(303, frontendLoginUrl(estado));
+};
+
 export const verifyEmail = async (req, res) => {
   try {
     const { token } = req.query;
 
-    if (!token) {
-      return res.status(400).json({ error: "Token de verificación no proporcionado." });
+    if (!token || typeof token !== "string") {
+      return verifyEmailResponse(req, res, "invalido", 400, { error: "Token de verificación no proporcionado." });
     }
 
     const user = await prisma.user.findFirst({
@@ -189,7 +201,7 @@ export const verifyEmail = async (req, res) => {
     });
 
     if (!user) {
-      return res.status(400).json({ error: "El enlace de verificación es inválido o ha expirado." });
+      return verifyEmailResponse(req, res, "invalido", 400, { error: "El enlace de verificación es inválido o ha expirado." });
     }
 
     await prisma.user.update({
@@ -201,10 +213,10 @@ export const verifyEmail = async (req, res) => {
       },
     });
 
-    return res.status(200).json({ message: "Correo confirmado exitosamente. Ya puedes iniciar sesión." });
+    return verifyEmailResponse(req, res, "ok", 200, { message: "Correo confirmado exitosamente. Ya puedes iniciar sesión." });
   } catch (error) {
     console.error("🔴 ERROR EN VERIFY_EMAIL:", error);
-    return res.status(500).json({ error: "Error al verificar el correo." });
+    return verifyEmailResponse(req, res, "error", 500, { error: "Error al verificar el correo." });
   }
 };
 
