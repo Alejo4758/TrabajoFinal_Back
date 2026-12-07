@@ -1,15 +1,71 @@
 import nodemailer from "nodemailer";
 
-const transporter = nodemailer.createTransport({
+// ---------- Envío ----------
+// Dos formas de mandar los correos:
+// 1. Gmail API (HTTPS): si están GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET y GMAIL_REFRESH_TOKEN. Es la que se usa en
+//    producción: Render Free bloquea los puertos SMTP (25, 465 y 587), pero no el 443 de la API de Gmail.
+// 2. SMTP (EMAIL_HOST, EMAIL_PORT, EMAIL_USER, EMAIL_PASS): para desarrollo local, por defecto con Ethereal.
+const {
+  GMAIL_CLIENT_ID,
+  GMAIL_CLIENT_SECRET,
+  GMAIL_REFRESH_TOKEN,
+} = process.env;
+const useGmailApi = Boolean(GMAIL_CLIENT_ID && GMAIL_CLIENT_SECRET && GMAIL_REFRESH_TOKEN);
+
+const smtpPort = Number(process.env.EMAIL_PORT) || 587;
+const smtpTransporter = nodemailer.createTransport({
   host: process.env.EMAIL_HOST || "smtp.ethereal.email",
-  port: Number(process.env.EMAIL_PORT) || 587,
+  port: smtpPort,
+  secure: smtpPort === 465, // 465 usa TLS directo; 587 arranca en texto plano y pasa a TLS (STARTTLS)
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS,
   },
 });
 
-const FROM = '"RedAT" <no-reply@redat.com>';
+// Con la Gmail API, nodemailer solo arma el correo (MIME) y lo devuelve en memoria; el envío lo hace la API
+const mimeBuilder = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "unix" });
+
+// Con la Gmail API va la cuenta autorizada (ej. "RedAT" <somosredat@gmail.com>): Gmail reemplaza cualquier otra dirección
+const FROM = process.env.EMAIL_FROM || '"RedAT" <no-reply@redat.com>';
+
+// El access token de Google dura una hora: se guarda y se renueva con el refresh token un minuto antes de que venza
+let gmailToken = { value: null, expiresAt: 0 };
+const getGmailAccessToken = async () => {
+  if (gmailToken.value && Date.now() < gmailToken.expiresAt - 60_000) return gmailToken.value;
+
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: GMAIL_CLIENT_ID,
+      client_secret: GMAIL_CLIENT_SECRET,
+      refresh_token: GMAIL_REFRESH_TOKEN,
+      grant_type: "refresh_token",
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(`Gmail API: no se pudo renovar el acceso (${data.error || res.status}: ${data.error_description || ""})`);
+  }
+  gmailToken = { value: data.access_token, expiresAt: Date.now() + data.expires_in * 1000 };
+  return gmailToken.value;
+};
+
+const sendWithGmailApi = async (mail) => {
+  const { message } = await mimeBuilder.sendMail(mail);
+  const accessToken = await getGmailAccessToken();
+  const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw: message.toString("base64url") }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(`Gmail API: no se pudo enviar el correo (${res.status}: ${data.error?.message || ""})`);
+  }
+  return data; // { id, threadId, labelIds }
+};
 
 // ---------- Plantilla común ----------
 // Los clientes de correo (Gmail, Outlook) no leen CSS externo y muchos ignoran <style>: por eso los estilos van
@@ -97,7 +153,10 @@ const layout = ({ preheader, title, body }) => `<!doctype html>
 
 // Envía el correo. Con Ethereal (correo de prueba) muestra en la consola el enlace para verlo
 const send = async ({ to, subject, html, text }) => {
-  const info = await transporter.sendMail({ from: FROM, to, subject, html, text });
+  const mail = { from: FROM, to, subject, html, text };
+  if (useGmailApi) return sendWithGmailApi(mail);
+
+  const info = await smtpTransporter.sendMail(mail);
   const previewUrl = nodemailer.getTestMessageUrl(info);
   if (previewUrl) console.log(`📧 "${subject}" (Ethereal): ${previewUrl}`);
   return info;
