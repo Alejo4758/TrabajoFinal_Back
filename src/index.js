@@ -30,15 +30,26 @@ const httpServer = createServer(app);
 const prisma = new PrismaClient();
 
 
+// Orígenes permitidos (CORS de Express y de Socket.io): FRONTEND_URL, o varias URLs separadas por coma.
+// Sin barra al final. Por defecto el front local de Vite.
+const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:5173")
+  .split(",")
+  .map((url) => url.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
 const io = new Server(httpServer, {
   cors: {
-    origin: "*", // En producción pon la URL de tu front (ej. "http://localhost:5173")
+    origin: allowedOrigins,
     methods: ["GET", "POST"],
   },
 });
 app.set("io", io); // <-- Permite usar req.app.get("io") en otros controladores
 
-app.use(cors());
+// En Render (y otros hostings) la app está detrás de un proxy: sin esto express-rate-limit
+// ve a todos los usuarios con la misma IP y los bloquea juntos
+app.set("trust proxy", 1);
+
+app.use(cors({ origin: allowedOrigins }));
 
 // Solicitudes de vinculación cliente -> A.T.
 // Va antes del express.json() global porque tiene su propio parser con un límite de 10kb

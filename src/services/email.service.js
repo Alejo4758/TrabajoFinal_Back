@@ -106,7 +106,9 @@ const send = async ({ to, subject, html, text }) => {
 // ---------- Correos ----------
 
 export const enviarEmailVerificacion = async (destinatario, token) => {
-  const urlVerificacion = `http://localhost:3000/auth/verify-email?token=${token}`;
+  // BACKEND_URL: URL pública de esta API. En Render se usa RENDER_EXTERNAL_URL, que Render define solo
+  const backendUrl = (process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").replace(/\/+$/, "");
+  const urlVerificacion = `${backendUrl}/auth/verify-email?token=${token}`;
 
   await send({
     to: destinatario,
